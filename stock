@@ -1,0 +1,62 @@
+function procesarStock() {
+        const targetSKU = document.getElementById('artFilter').value.trim();
+        const targetDateRaw = document.getElementById('dateFilter').value;
+        const tbody = document.getElementById('resultTable');
+
+        if (!targetSKU || !targetDateRaw) {
+            alert("Por favor, indique artículo y fecha de corte.");
+            return;
+        }
+
+        const targetDate = new Date(targetDateRaw);
+        // Ajustamos la fecha de corte al final del día para incluir movimientos de ese mismo día
+        targetDate.setHours(23, 59, 59, 999);
+
+        const stockMap = {};
+        let encontradoAlMenosUno = false;
+
+        rawMovements.forEach(m => {
+            if (!m.sku || !m.fechaStr) return; // Saltar líneas vacías
+
+            const dParts = m.fechaStr.split('/');
+            const mDate = new Date(dParts[2], dParts[1] - 1, dParts[0]);
+
+            // Comparamos el SKU y que la fecha sea igual o anterior a la elegida
+            if (m.sku === targetSKU && mDate <= targetDate) {
+                encontradoAlMenosUno = true;
+                
+                let valor = (m.signo.includes('-') || m.signo.toLowerCase().includes('neg')) 
+                              ? (m.cant * -1) 
+                              : m.cant;
+
+                if (!stockMap[m.ubi]) {
+                    stockMap[m.ubi] = { total: 0, lastDesc: "" };
+                }
+                stockMap[m.ubi].total += valor;
+                stockMap[m.ubi].lastDesc = m.desc;
+            }
+        });
+
+        tbody.innerHTML = "";
+        
+        if (!encontradoAlMenosUno) {
+            tbody.innerHTML = `<tr><td colspan="4" style="text-align:center; color: orange; padding:20px;">
+                ⚠️ No se encontraron movimientos para el artículo "${targetSKU}" hasta la fecha seleccionada.
+            </td></tr>`;
+            return;
+        }
+
+        Object.keys(stockMap).forEach(loc => {
+            const stockFinal = stockMap[loc].total;
+            const row = document.createElement('tr');
+            row.innerHTML = `
+                <td><strong>${loc}</strong></td>
+                <td>${targetSKU}</td>
+                <td><small>${stockMap[loc].lastDesc}</small></td>
+                <td style="text-align: right;" class="${stockFinal < 0 ? 'stock-negativo' : 'stock-positivo'}">
+                    ${stockFinal.toLocaleString('es-ES', {minimumFractionDigits: 2})}
+                </td>
+            `;
+            tbody.appendChild(row);
+        });
+    }
